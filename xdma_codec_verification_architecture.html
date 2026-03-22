@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XDMA Codec 驗證環境架構圖 — Chisel 開發</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-muted: #8b949e;
+    --accent: #58a6ff;
+    --accent2: #3fb950;
+    --accent3: #d2a8ff;
+    --accent4: #f78166;
+    --accent5: #ffa657;
+    --host-bg: #1a2332;
+    --fpga-bg: #1a2a1a;
+    --pcie-color: #f0883e;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    padding: 2rem;
+  }
+  h1 {
+    text-align: center;
+    font-size: 2rem;
+    margin-bottom: 0.5rem;
+    background: linear-gradient(90deg, var(--accent), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .subtitle {
+    text-align: center;
+    color: var(--text-muted);
+    margin-bottom: 3rem;
+    font-size: 1.1rem;
+  }
+  h2 {
+    color: var(--accent);
+    font-size: 1.5rem;
+    margin: 3rem 0 1.5rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 2px solid var(--border);
+  }
+  h3 {
+    color: var(--accent3);
+    font-size: 1.15rem;
+    margin: 1.5rem 0 1rem;
+  }
+
+  /* Architecture Diagram */
+  .arch-diagram {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  .zone {
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    position: relative;
+  }
+  .zone-label {
+    position: absolute;
+    top: -12px;
+    left: 20px;
+    background: var(--bg);
+    padding: 0 10px;
+    font-weight: 700;
+    font-size: 1rem;
+  }
+  .host-zone {
+    background: var(--host-bg);
+    border-color: var(--accent);
+  }
+  .host-zone .zone-label { color: var(--accent); }
+  .fpga-zone {
+    background: var(--fpga-bg);
+    border-color: var(--accent2);
+  }
+  .fpga-zone .zone-label { color: var(--accent2); }
+
+  .pcie-bridge {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.75rem;
+    gap: 1rem;
+  }
+  .pcie-bridge .line {
+    width: 4px;
+    height: 40px;
+    background: repeating-linear-gradient(to bottom, var(--pcie-color) 0, var(--pcie-color) 6px, transparent 6px, transparent 12px);
+  }
+  .pcie-badge {
+    background: var(--pcie-color);
+    color: #000;
+    font-weight: 700;
+    padding: 6px 18px;
+    border-radius: 20px;
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+
+  /* Block cards */
+  .row { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .row.center { justify-content: center; }
+  .block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem;
+    flex: 1;
+    min-width: 200px;
+  }
+  .block-title {
+    font-weight: 700;
+    font-size: 0.95rem;
+    margin-bottom: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .block-title .dot {
+    width: 10px; height: 10px; border-radius: 50%; display: inline-block;
+  }
+  .block ul {
+    list-style: none;
+    padding-left: 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+  .block ul li::before {
+    content: ">";
+    color: var(--accent2);
+    margin-right: 6px;
+    font-weight: 700;
+  }
+
+  /* Arrow connectors */
+  .arrow-down {
+    display: flex;
+    justify-content: center;
+    padding: 0.3rem 0;
+  }
+  .arrow-down svg { width: 30px; height: 30px; }
+
+  /* XDMA IP block */
+  .xdma-ip {
+    background: linear-gradient(135deg, #1c2333, #1a2a2a);
+    border: 2px solid var(--accent);
+    border-radius: 10px;
+    padding: 1.2rem;
+    margin-bottom: 1rem;
+  }
+  .xdma-ip .block-title { color: var(--accent); font-size: 1.1rem; }
+  .xdma-inner { display: flex; gap: 1rem; }
+  .xdma-inner .block { background: rgba(88,166,255,0.08); border-color: rgba(88,166,255,0.3); }
+
+  /* Codec core */
+  .codec-core {
+    background: linear-gradient(135deg, #2a1a2a, #1a2a2a);
+    border: 2px solid var(--accent3);
+    border-radius: 10px;
+    padding: 1.2rem;
+    margin: 1rem 0;
+  }
+  .codec-core .block-title { color: var(--accent3); font-size: 1.1rem; }
+  .pipeline {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 1rem;
+  }
+  .stage {
+    background: var(--surface);
+    border: 1px solid var(--accent3);
+    border-radius: 8px;
+    padding: 0.7rem 1rem;
+    text-align: center;
+    font-size: 0.85rem;
+    min-width: 120px;
+  }
+  .stage .stage-name { font-weight: 700; color: var(--accent3); }
+  .stage .stage-desc { color: var(--text-muted); font-size: 0.75rem; }
+  .pipe-arrow {
+    color: var(--accent3);
+    font-size: 1.5rem;
+    padding: 0 0.3rem;
+    font-weight: 700;
+  }
+
+  /* Flow diagram */
+  .flow-container {
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  .flow-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: 0.5rem 0;
+  }
+  .flow-step {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.6rem 1rem;
+    font-size: 0.85rem;
+    text-align: center;
+    min-width: 140px;
+  }
+  .flow-arrow { color: var(--accent); font-size: 1.3rem; font-weight: 700; }
+  .flow-branch {
+    display: flex;
+    gap: 2rem;
+    justify-content: center;
+    margin: 1rem 0;
+  }
+  .flow-branch-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem;
+    min-width: 280px;
+    flex: 1;
+    max-width: 420px;
+  }
+  .flow-branch-item h4 {
+    color: var(--accent);
+    margin-bottom: 0.5rem;
+    font-size: 0.95rem;
+  }
+  .flow-branch-item ol {
+    padding-left: 1.2rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+  .flow-branch-item ol li { margin: 0.2rem 0; }
+
+  /* Chisel source tree */
+  .file-tree {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.5rem;
+    font-family: 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
+    font-size: 0.85rem;
+    line-height: 1.8;
+    max-width: 600px;
+    margin: 1rem auto;
+    color: var(--text-muted);
+  }
+  .file-tree .dir { color: var(--accent); font-weight: 700; }
+  .file-tree .file { color: var(--accent2); }
+  .file-tree .desc { color: var(--text-muted); }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1rem 0;
+    font-size: 0.9rem;
+  }
+  th {
+    background: var(--surface);
+    color: var(--accent);
+    padding: 0.7rem 1rem;
+    text-align: left;
+    border-bottom: 2px solid var(--accent);
+    font-weight: 600;
+  }
+  td {
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+  tr:hover td { background: rgba(88,166,255,0.05); }
+
+  /* Timing diagram */
+  .timing {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.5rem;
+    margin: 1rem 0;
+    overflow-x: auto;
+  }
+  .timing-row {
+    display: flex;
+    align-items: center;
+    margin: 0.4rem 0;
+    gap: 0.5rem;
+    min-width: 700px;
+  }
+  .timing-label {
+    min-width: 80px;
+    font-weight: 700;
+    font-size: 0.85rem;
+    text-align: right;
+    color: var(--text-muted);
+  }
+  .timing-bar {
+    display: flex;
+    gap: 2px;
+    flex: 1;
+  }
+  .tblock {
+    padding: 0.4rem 0.8rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    text-align: center;
+  }
+  .tblock.cfg { background: #1f4068; color: var(--accent); min-width: 60px; }
+  .tblock.h2c { background: #2a4a2a; color: var(--accent2); min-width: 120px; }
+  .tblock.wait { background: #3a2a1a; color: var(--accent5); min-width: 80px; }
+  .tblock.process { background: #2a1a3a; color: var(--accent3); min-width: 180px; }
+  .tblock.c2h { background: #2a4a2a; color: var(--accent2); min-width: 50px; }
+  .tblock.verify { background: #1a3a3a; color: #79c0ff; min-width: 80px; }
+  .tblock.spacer { background: transparent; min-width: 20px; }
+  .timing-divider {
+    border-top: 2px dashed var(--pcie-color);
+    margin: 0.8rem 0;
+    position: relative;
+    min-width: 700px;
+  }
+  .timing-divider span {
+    position: absolute;
+    top: -10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--surface);
+    padding: 0 10px;
+    color: var(--pcie-color);
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+
+  /* Latency stats */
+  .latency-stats {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+  }
+  .latency-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.8rem 1.2rem;
+    flex: 1;
+    min-width: 180px;
+    text-align: center;
+  }
+  .latency-card .value {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .latency-card .label {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 0.3rem;
+  }
+
+  /* Interface mapping */
+  .interface-map {
+    display: flex;
+    gap: 1rem;
+    align-items: stretch;
+    margin: 1rem 0;
+    flex-wrap: wrap;
+  }
+  .if-side {
+    flex: 1;
+    min-width: 250px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem;
+  }
+  .if-side h4 {
+    font-size: 0.9rem;
+    margin-bottom: 0.5rem;
+  }
+  .if-side.left h4 { color: var(--accent); }
+  .if-side.right h4 { color: var(--accent3); }
+  .if-side.center-col {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-width: 80px;
+    flex: 0;
+    background: none;
+    border: none;
+    padding: 0;
+  }
+  .if-row {
+    display: flex;
+    align-items: center;
+    padding: 0.3rem 0;
+    font-size: 0.85rem;
+    font-family: monospace;
+  }
+  .if-row .signal { color: var(--accent2); }
+  .if-row .mapping { color: var(--text-muted); margin: 0 0.5rem; }
+
+  /* Pros/Cons */
+  .pros-cons { display: flex; gap: 1rem; flex-wrap: wrap; margin: 1rem 0; }
+  .pros-cons .col { flex: 1; min-width: 300px; }
+  .pros-cons .col.pros .block { border-color: var(--accent2); }
+  .pros-cons .col.pros .block-title { color: var(--accent2); }
+  .pros-cons .col.cons .block { border-color: var(--accent4); }
+  .pros-cons .col.cons .block-title { color: var(--accent4); }
+
+  .footer {
+    text-align: center;
+    margin-top: 4rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+</style>
+</head>
+<body>
+
+<h1>XDMA Codec 驗證環境架構</h1>
+<p class="subtitle">以 Chisel 開發為例 | Xilinx DMA/Bridge Subsystem for PCIe</p>
+
+<!-- ============================================================ -->
+<h2>1. 系統總覽架構圖</h2>
+<!-- ============================================================ -->
+<div class="arch-diagram">
+
+  <!-- HOST ZONE -->
+  <div class="zone host-zone">
+    <div class="zone-label">HOST 工作站 (x86 Linux)</div>
+
+    <div class="row" style="margin-top:0.5rem;">
+      <div class="block">
+        <div class="block-title"><span class="dot" style="background:var(--accent)"></span> Test Stimulus Generator</div>
+        <ul>
+          <li>Raw YUV Frame Sequence</li>
+          <li>1080p / 4K 測試向量</li>
+          <li>.yuv / .y4m 檔案</li>
+        </ul>
+      </div>
+      <div class="block">
+        <div class="block-title"><span class="dot" style="background:var(--accent3)"></span> Reference Model (SW Codec)</div>
+        <ul>
+          <li>x264 / x265 / ffmpeg</li>
+          <li>Golden C Model</li>
+          <li>產生參考 bitstream</li>
+        </ul>
+      </div>
+      <div class="block">
+        <div class="block-title"><span class="dot" style="background:var(--accent2)"></span> Bit-Exact Comparator</div>
+        <ul>
+          <li>FPGA Output vs Reference</li>
+          <li>PASS / FAIL 判定</li>
+          <li>PSNR / SSIM 計算</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="arrow-down">
+      <svg viewBox="0 0 30 30"><polygon points="15,25 5,10 25,10" fill="#58a6ff"/></svg>
+    </div>
+
+    <div class="row">
+      <div class="block" style="flex:2;">
+        <div class="block-title"><span class="dot" style="background:var(--accent5)"></span> Host Test Application (C / C++ / Python)</div>
+        <ul>
+          <li>1. 寫入 Codec 設定 &rarr; /dev/xdma0_user (AXI-Lite BAR1)</li>
+          <li>2. 送出原始影像 &rarr; /dev/xdma0_h2c_0 (H2C DMA)</li>
+          <li>3. 接收編碼結果 &larr; /dev/xdma0_c2h_0 (C2H DMA)</li>
+          <li>4. 等待中斷通知 &larr; /dev/xdma0_events_0</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="arrow-down">
+      <svg viewBox="0 0 30 30"><polygon points="15,25 5,10 25,10" fill="#58a6ff"/></svg>
+    </div>
+
+    <div class="row">
+      <div class="block" style="flex:2;">
+        <div class="block-title"><span class="dot" style="background:var(--accent4)"></span> XDMA Linux Driver (xdma.ko)</div>
+        <ul>
+          <li>Scatter-Gather DMA descriptor 管理</li>
+          <li>MSI-X 中斷處理</li>
+          <li>Character device: h2c_0, c2h_0, control, user, events</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- PCIe Bridge -->
+  <div class="pcie-bridge">
+    <div class="line"></div>
+    <div class="pcie-badge">PCIe Gen3 x8 &mdash; ~7 GB/s</div>
+    <div class="line"></div>
+  </div>
+
+  <!-- FPGA ZONE -->
+  <div class="zone fpga-zone">
+    <div class="zone-label">FPGA (Kintex UltraScale+)</div>
+
+    <!-- XDMA IP -->
+    <div class="xdma-ip" style="margin-top:0.5rem;">
+      <div class="block-title">XDMA IP Core &mdash; DMA/Bridge Subsystem for PCIe</div>
+      <div class="xdma-inner">
+        <div class="block">
+          <div class="block-title" style="color:var(--accent5)">PCIe Hard Block</div>
+          <ul>
+            <li>SerDes Transceivers</li>
+            <li>TLP Parser / Generator</li>
+            <li>BAR0: XDMA Registers</li>
+            <li>BAR1: User AXI-Lite</li>
+          </ul>
+        </div>
+        <div class="block">
+          <div class="block-title" style="color:var(--accent2)">H2C Channel 0</div>
+          <ul>
+            <li>Descriptor Engine</li>
+            <li>Data Mover</li>
+            <li>m_axis_h2c_0</li>
+            <li>AXI-Stream 256b @250MHz</li>
+          </ul>
+        </div>
+        <div class="block">
+          <div class="block-title" style="color:var(--accent3)">C2H Channel 0</div>
+          <ul>
+            <li>Descriptor Engine</li>
+            <li>Data Mover</li>
+            <li>s_axis_c2h_0</li>
+            <li>AXI-Stream 256b @250MHz</li>
+          </ul>
+        </div>
+        <div class="block">
+          <div class="block-title" style="color:var(--accent)">Control</div>
+          <ul>
+            <li>AXI-Lite Master</li>
+            <li>usr_irq_req[15:0]</li>
+            <li>MSI-X Engine</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interfaces row -->
+    <div class="row">
+      <div class="block">
+        <div class="block-title"><span class="dot" style="background:var(--accent2)"></span> Async FIFO (CDC)</div>
+        <ul>
+          <li>250 MHz &rarr; 200 MHz</li>
+          <li>H2C 方向</li>
+          <li>xpm_fifo_axis</li>
+        </ul>
+      </div>
+      <div class="block">
+        <div class="block-title"><span class="dot" style="background:var(--accent3)"></span> Async FIFO (CDC)</div>
+        <ul>
+          <li>200 MHz &rarr; 250 MHz</li>
+          <li>C2H 方向</li>
+          <li>xpm_fifo_axis</li>
+        </ul>
+      </div>
+      <div class="block">
+        <div class="block-title"><span class="dot" style="background:var(--accent)"></span> CSR Register Block</div>
+        <ul>
+          <li>codec_mode [7:0]</li>
+          <li>frame_width [15:0]</li>
+          <li>frame_height [15:0]</li>
+          <li>qp_value [7:0]</li>
+          <li>start_trigger / done_status</li>
+          <li>error_flags [7:0]</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="block">
+        <div class="block-title"><span class="dot" style="background:var(--accent5)"></span> Frame Depacketizer</div>
+        <ul>
+          <li>256-bit &rarr; Pixel 對齊</li>
+          <li>Strip header</li>
+          <li>Align YUV data</li>
+        </ul>
+      </div>
+      <div class="block" style="flex:0.5;display:flex;align-items:center;justify-content:center;">
+        <span style="font-size:2rem;color:var(--accent3);">&darr; &uarr;</span>
+      </div>
+      <div class="block">
+        <div class="block-title"><span class="dot" style="background:var(--accent5)"></span> Frame Packetizer</div>
+        <ul>
+          <li>Add length header</li>
+          <li>Set tlast (EOP)</li>
+          <li>Pad to 256-bit</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Codec Core -->
+    <div class="codec-core">
+      <div class="block-title">CODEC CORE (DUT) &mdash; Chisel Generated</div>
+      <div class="pipeline">
+        <div class="stage">
+          <div class="stage-name">Input Buffer</div>
+          <div class="stage-desc">Frame 暫存</div>
+        </div>
+        <div class="pipe-arrow">&rarr;</div>
+        <div class="stage">
+          <div class="stage-name">Transform</div>
+          <div class="stage-desc">DCT / Wavelet</div>
+        </div>
+        <div class="pipe-arrow">&rarr;</div>
+        <div class="stage">
+          <div class="stage-name">Quantize</div>
+          <div class="stage-desc">量化</div>
+        </div>
+        <div class="pipe-arrow">&rarr;</div>
+        <div class="stage">
+          <div class="stage-name">Entropy Coder</div>
+          <div class="stage-desc">CABAC / CAVLC</div>
+        </div>
+      </div>
+      <div style="text-align:center; margin-top:1rem;">
+        <div class="block" style="display:inline-block; min-width:250px;">
+          <div class="block-title"><span class="dot" style="background:var(--accent4)"></span> Reference Frame Buffer</div>
+          <ul>
+            <li>BRAM / DDR4 Memory</li>
+            <li>Inter-prediction 參考幀</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="row center">
+      <div class="block" style="max-width:500px; text-align:center;">
+        <div class="block-title" style="justify-content:center;"><span class="dot" style="background:var(--accent4)"></span> Interrupt Output</div>
+        <ul style="display:flex;gap:2rem;justify-content:center;">
+          <li>usr_irq_req[0] &larr; Frame Done</li>
+          <li>usr_irq_req[1] &larr; Error</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2>2. Chisel 開發流程</h2>
+<!-- ============================================================ -->
+<div class="flow-container">
+
+  <h3>2.1 Chisel 原始碼結構</h3>
+  <div class="file-tree">
+    <span class="dir">src/main/scala/</span><br>
+    &nbsp;&nbsp;<span class="dir">codec/</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">CodecTop.scala</span> <span class="desc">&larr; 頂層模組 (AXI-Stream I/O)</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">InputStage.scala</span> <span class="desc">&larr; Frame Depacketizer</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">TransformUnit.scala</span> <span class="desc">&larr; DCT / Wavelet 轉換</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">QuantizerUnit.scala</span> <span class="desc">&larr; 量化器</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">EntropyCoder.scala</span> <span class="desc">&larr; CABAC / CAVLC 熵編碼</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">OutputStage.scala</span> <span class="desc">&larr; Frame Packetizer</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">CSRBlock.scala</span> <span class="desc">&larr; AXI-Lite 暫存器</span><br>
+    &nbsp;&nbsp;<span class="dir">common/</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">AxiStreamIO.scala</span> <span class="desc">&larr; AXI-Stream Bundle</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">AxiLiteSlaveIO.scala</span> <span class="desc">&larr; AXI-Lite Bundle</span><br>
+    &nbsp;&nbsp;<span class="file">Top.scala</span> <span class="desc">&larr; Elaboration entry point</span><br>
+    <br>
+    <span class="dir">src/test/scala/</span><br>
+    &nbsp;&nbsp;<span class="file">CodecTopTest.scala</span> <span class="desc">&larr; ChiselTest 整合測試</span><br>
+    &nbsp;&nbsp;<span class="file">TransformUnitTest.scala</span> <span class="desc">&larr; 單元測試</span><br>
+  </div>
+
+  <h3>2.2 建置流程 Pipeline</h3>
+  <div class="flow-row">
+    <div class="flow-step" style="border-color:var(--accent);">Chisel Source<br><small style="color:var(--text-muted)">.scala</small></div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step" style="border-color:var(--accent5);">sbt<br><small style="color:var(--text-muted)">runMain elaborate</small></div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step" style="border-color:var(--accent3);">FIRRTL IR<br><small style="color:var(--text-muted)">.fir</small></div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step" style="border-color:var(--accent2);">FIRRTL Compiler<br><small style="color:var(--text-muted)">Optimization Passes</small></div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step" style="border-color:var(--accent4);">Verilog<br><small style="color:var(--text-muted)">.v / .sv</small></div>
+  </div>
+
+  <div style="text-align:center; margin: 1rem 0; color:var(--text-muted); font-size:1.2rem;">&darr; 分流 &darr;</div>
+
+  <div class="flow-branch">
+    <div class="flow-branch-item" style="border-color:var(--accent);">
+      <h4>Pre-Synthesis 驗證</h4>
+      <ol>
+        <li>ChiselTest + Treadle (快速模擬)</li>
+        <li>ChiselTest + Verilator (精確模擬)</li>
+        <li>Unit Tests: 驅動 tvalid / 檢查 tready / 比對 golden</li>
+        <li>Waveform Debug (VCD &rarr; GTKWave)</li>
+      </ol>
+    </div>
+    <div class="flow-branch-item" style="border-color:var(--accent2);">
+      <h4>Vivado TCL Flow</h4>
+      <ol>
+        <li>create_project</li>
+        <li>add_files (Chisel *.v)</li>
+        <li>create_ip (XDMA: PCIe Gen3 x8, AXI-Stream 256b)</li>
+        <li>add top_wrapper.v + constraints (.xdc)</li>
+        <li>synth_design</li>
+        <li>place_design &rarr; route_design</li>
+        <li>write_bitstream &rarr; <strong>design.bit</strong></li>
+      </ol>
+    </div>
+  </div>
+
+  <div style="text-align:center; margin:1rem 0; color:var(--text-muted); font-size:1.2rem;">&darr;</div>
+
+  <div class="flow-row">
+    <div class="flow-step" style="border-color:var(--accent2); min-width:400px;">
+      <strong>FPGA 部署 & 驗證執行</strong><br>
+      <small style="color:var(--text-muted)">
+        vivado -mode batch -source program.tcl<br>
+        sudo insmod xdma.ko<br>
+        ./codec_test --input test_1080p.yuv --compare bit-exact
+      </small>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2>3. 資料流時序圖</h2>
+<!-- ============================================================ -->
+<div class="timing">
+  <div class="timing-row">
+    <div class="timing-label">Host</div>
+    <div class="timing-bar">
+      <div class="tblock cfg">CFG<br><small>寫 CSR</small></div>
+      <div class="tblock h2c">H2C DMA<br><small>送 Raw YUV Frame</small></div>
+      <div class="tblock wait">等待中斷<br><small>poll events</small></div>
+      <div class="tblock spacer"></div>
+      <div class="tblock c2h">C2H<br><small>讀結果</small></div>
+      <div class="tblock verify">比對驗證<br><small>PASS/FAIL</small></div>
+    </div>
+  </div>
+
+  <div class="timing-divider"><span>PCIe Gen3 x8</span></div>
+
+  <div class="timing-row">
+    <div class="timing-label">FPGA</div>
+    <div class="timing-bar">
+      <div class="tblock cfg">CSR<br><small>Reg Set</small></div>
+      <div class="tblock spacer"></div>
+      <div class="tblock h2c">Depack<br><small>+ FIFO</small></div>
+      <div class="tblock process">CODEC CORE 處理<br><small>Transform &rarr; Quantize &rarr; Entropy</small></div>
+      <div class="tblock c2h">Pack<br><small>C2H</small></div>
+      <div class="tblock cfg" style="min-width:30px;">IRQ</div>
+    </div>
+  </div>
+</div>
+
+<h3>典型延遲 (1080p H.264)</h3>
+<div class="latency-stats">
+  <div class="latency-card">
+    <div class="value">~0.5 ms</div>
+    <div class="label">H2C 傳輸 3.1MB raw frame<br>@ 7 GB/s PCIe Gen3 x8</div>
+  </div>
+  <div class="latency-card">
+    <div class="value">~1-10 ms</div>
+    <div class="label">Codec 編碼延遲<br>依 pipeline 深度而定</div>
+  </div>
+  <div class="latency-card">
+    <div class="value">~0.005 ms</div>
+    <div class="label">C2H 傳輸 ~30KB<br>編碼結果</div>
+  </div>
+  <div class="latency-card">
+    <div class="value">~2-11 ms</div>
+    <div class="label">總 Round-Trip<br>per frame</div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2>4. Chisel 模組介面對應</h2>
+<!-- ============================================================ -->
+<div class="interface-map">
+  <div class="if-side left">
+    <h4>AXI-Stream (XDMA)</h4>
+    <div class="if-row"><span class="signal">tdata [255:0]</span></div>
+    <div class="if-row"><span class="signal">tkeep [31:0]</span></div>
+    <div class="if-row"><span class="signal">tlast</span></div>
+    <div class="if-row"><span class="signal">tvalid</span></div>
+    <div class="if-row"><span class="signal">tready</span></div>
+  </div>
+  <div class="if-side center-col">
+    <div style="font-size:2rem; color:var(--accent);">&harr;</div>
+  </div>
+  <div class="if-side right">
+    <h4>Chisel DecoupledIO</h4>
+    <div class="if-row"><span class="signal">bits.data</span> <span class="mapping">= Bundle field</span></div>
+    <div class="if-row"><span class="signal">bits.keep</span> <span class="mapping">= Bundle field</span></div>
+    <div class="if-row"><span class="signal">bits.last</span> <span class="mapping">= Bundle field</span></div>
+    <div class="if-row"><span class="signal">valid</span> <span class="mapping">= DecoupledIO.valid</span></div>
+    <div class="if-row"><span class="signal">ready</span> <span class="mapping">= DecoupledIO.ready</span></div>
+  </div>
+</div>
+<p style="text-align:center; color:var(--text-muted); font-size:0.85rem; margin-top:0.5rem;">
+  Chisel 的 <code style="color:var(--accent2)">DecoupledIO(new AxiStreamBundle(256))</code> 直接映射 AXI-Stream 握手協議，<br>
+  可搭配 <code style="color:var(--accent2)">Queue</code> 模組產生 FIFO，實現 backpressure 機制。
+</p>
+
+<!-- ============================================================ -->
+<h2>5. 優劣分析</h2>
+<!-- ============================================================ -->
+<div class="pros-cons">
+  <div class="col pros">
+    <div class="block">
+      <div class="block-title">優勢</div>
+      <ul>
+        <li><strong>實際速度驗證</strong> &mdash; FPGA 比 RTL simulation 快 100-1000x</li>
+        <li><strong>長時間壓力測試</strong> &mdash; 可連續跑數千幀驗證穩定性</li>
+        <li><strong>Host 端驗證簡單</strong> &mdash; 標準 file I/O 操作 XDMA device</li>
+        <li><strong>SW codec 並行比對</strong> &mdash; Host CPU 同時跑 reference model</li>
+        <li><strong>Chisel 參數化</strong> &mdash; 同程式碼產生不同規格 codec</li>
+      </ul>
+    </div>
+  </div>
+  <div class="col cons">
+    <div class="block">
+      <div class="block-title">注意事項</div>
+      <ul>
+        <li><strong>除錯困難</strong> &mdash; 需用 Vivado ILA，不如 simulation 直觀</li>
+        <li><strong>編譯時間長</strong> &mdash; Vivado synthesis 30 分鐘 ~ 數小時</li>
+        <li><strong>XDMA 不可測</strong> &mdash; 加密 IP，ChiselTest 只能測 codec core</li>
+        <li><strong>時鐘域交叉</strong> &mdash; PCIe 250MHz &harr; Codec clock 需 async FIFO</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2>6. 關鍵參數速查表</h2>
+<!-- ============================================================ -->
+<table>
+  <thead>
+    <tr><th>參數</th><th>典型值</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>PCIe Gen3 x8 有效頻寬</td><td>~7 GB/s</td></tr>
+    <tr><td>XDMA AXI-Stream 寬度</td><td>256-bit @ 250 MHz</td></tr>
+    <tr><td>最大 H2C / C2H 通道數</td><td>各 4 個</td></tr>
+    <tr><td>1080p YUV420 幀大小</td><td>~3.1 MB</td></tr>
+    <tr><td>4K YUV420 幀大小</td><td>~12.4 MB</td></tr>
+    <tr><td>典型視頻壓縮比</td><td>50:1 ~ 200:1</td></tr>
+    <tr><td>BAR0 (XDMA 暫存器)</td><td>64 KB</td></tr>
+    <tr><td>BAR1 (User AXI-Lite)</td><td>4 KB ~ 1 MB 可配置</td></tr>
+    <tr><td>MSI-X 中斷向量</td><td>最多 32 個 (16 user + 16 DMA)</td></tr>
+  </tbody>
+</table>
+
+<div class="footer">
+  XDMA Codec Verification Architecture &mdash; Chisel HDL Development Reference<br>
+  Generated 2026-03-22
+</div>
+
+</body>
+</html>
